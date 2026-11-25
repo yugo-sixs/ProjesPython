@@ -14,6 +14,7 @@
         <h1>{% if object %}Editar usuario {{ object.username }}{% else %}Dar de alta usuario{% endif %}</h1>
         {% for message in messages %}<div class="alert alert-success">{{ message }}</div>{% endfor %}
         <p>Asigna grupos para permisos por rol o permisos individuales. Superusuario concede acceso completo a Django.</p>
+
         <form method="post" class="card card-body formulario-usuario">
             {% csrf_token %}
             {{ form.non_field_errors }}
