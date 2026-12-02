@@ -35,6 +35,9 @@ El EXE quedará en `dist\ALFA_TECH_SYSTEM_CARE.exe`. La opción `--uac-admin` so
 - `modules/reports.py`: reporte PDF.
 - `modules/i18n.py`: textos ES/EN.
 
+## Mantenimiento completo
+La pantalla Mantenimiento ofrece un solo botón que ejecuta, en secuencia, la limpieza de temporales, DISM + SFC, el vaciado de la papelera y el análisis rápido de Defender. Se solicita confirmación antes de comenzar; si la aplicación no está elevada, Windows mostrará UAC para pedir permisos de administrador. La interfaz muestra el porcentaje informado por cada tarea, actividad sin porcentaje cuando Windows no lo ofrece y un indicador circular de pasos terminados. Las consolas de los comandos se mantienen ocultas. El vaciado de la papelera es irreversible.
+
 ## Precauciones y limitaciones
 - Probar primero en un equipo de laboratorio y solo usar con autorización.
 - Guardar documentos y respaldar datos antes de tareas de reparación.

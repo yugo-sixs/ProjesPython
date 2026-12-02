@@ -1,0 +1,87 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión - SIMA</title>
+    <link rel="stylesheet" href="{% static 'css/sima_custom.css' %}">
+</head>
+<body>
+
+    <section class="ftco-section">
+        <div class="cl-container">
+
+        <!-- Título superior opcional -->
+        <div class="cl-row cl-justify-content-center">
+            <div class="cl-col-md-6 cl-text-center cl-mb-5">
+                <h2 class="heading-section">Acceso al Sistema SIMA</h2>
+            </div>
+        </div>
+    <!-- Contenedor centrado de la tarjeta -->
+        <div class="cl-row cl-justify-content-center">
+            <div class="cl-col-md-7 cl-col-lg-5">
+            <div class="login-wrap cl-p-4 cl-p-md-5">
+
+                <!-- Círculo azul marino superior con icono SVG -->
+                <div class="icon cl-d-flex cl-align-items-center cl-justify-content-center">
+                <span>
+                    <svg class="cl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                </span>
+                </div>
+
+                <h3 class="cl-text-center cl-mb-4">Iniciar Sesión</h3>
+
+                <!-- Formulario -->
+                <form action="{% url 'login' %}" method="post">
+                {% csrf_token %}
+                {% if form.errors %}
+                <p class="cl-text-center" style="color: #b91c1c;">Usuario o contraseña incorrectos.</p>
+                {% endif %}
+                {% if next %}
+                <input type="hidden" name="next" value="{{ next }}">
+                {% endif %}
+
+                <!-- Campo Usuario -->
+                <div class="cl-form-group">
+                    <input type="text" name="username" class="cl-form-control cl-rounded-left" placeholder="Usuario" required autofocus>
+                </div>
+
+                <!-- Campo Contraseña -->
+                <div class="cl-form-group cl-d-flex">
+                    <input type="password" name="password" class="cl-form-control cl-rounded-left" placeholder="Contraseña" required>
+                </div>
+
+                <!-- Botón Principal -->
+                <div class="cl-form-group">
+                    <button type="submit" class="cl-btn cl-btn-primary cl-rounded cl-px-3" style="width: 100%; height: 50px;">
+                    Ingresar
+                    </button>
+                </div>
+
+                <!-- Opciones inferiores (Recordarme y Olvidé contraseña) -->
+                <div class="cl-form-group cl-d-md-flex">
+                    <div class="cl-w-50">
+                    <label class="checkbox-wrap checkbox-primary">Recordarme
+                        <input type="checkbox" name="remember" checked>
+                        <span class="checkmark"></span>
+                    </label>
+                    </div>
+                    <div class="cl-w-50 cl-text-md-right">
+                    <a href="#">¿Olvidaste tu contraseña?</a>
+                    </div>
+                </div>
+
+                </form>
+            </div>
+            </div>
+        </div>
+
+        </div>
+    </section>
+
+    </body>
+    </html>
