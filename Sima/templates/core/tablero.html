@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}SIMA | Tablero de Contratistas{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <h1 class="h3 mb-4">Tablero de contratistas</h1>
+
+    <div class="card-sima p-4">
+        {% if por_vencer %}
+        <h2 class="h5">Cursos próximos a vencer</h2>
+        <ul class="mb-0">
+            {% for curso in por_vencer %}
+            <li>{{ curso.contratista.nombre_completo }} - {{ curso.curso.nombre }}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mb-0 text-muted">No hay cursos próximos a vencer.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
