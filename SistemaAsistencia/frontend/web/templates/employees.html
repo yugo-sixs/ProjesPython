@@ -1,0 +1,227 @@
+{% extends 'base.html' %}
+{% block title %}Empleados{% endblock %}
+{% block content %}
+<h1>Listado de empleados</h1>
+
+<div class="card">
+    <h2>{% if employee_to_edit %}Editar empleado{% else %}Registrar empleado{% endif %}</h2>
+    {% if form_error %}
+        <div class="alert alert-danger" role="alert">{{ form_error }}</div>
+    {% endif %}
+    <form method="post" id="employee-form">
+        {% csrf_token %}
+        <input type="hidden" name="employee_id" value="{{ employee_to_edit.id|default:'' }}">
+
+        <table class="form-table">
+            <tbody>
+                <!-- Fila 1: Identificación y Rol -->
+                <tr>
+                    <td>
+                        <label for="employee_number">Número de empleado</label>
+                        <input
+                            type="text"
+                            id="employee_number"
+                            name="employee_number"
+                            value="{{ employee_number_value|default:next_employee_number }}"
+                            {% if not employee_to_edit %}data-rh="{{ next_rh_number }}" data-worker="{{ next_worker_number }}"{% endif %}
+                            {% if employee_to_edit %}readonly{% endif %}
+                        >
+                    </td>
+                    <td>
+                        <label for="role_type">Tipo</label>
+                        <select id="role_type" name="role_type" {% if employee_to_edit %}disabled{% endif %}>
+                            <option value="WORKER" {% if selected_role_type == 'WORKER' %}selected{% endif %}>Empleado</option>
+                            <option value="RH" {% if selected_role_type == 'RH' %}selected{% endif %}>RH</option>
+                            <option value="MANAGER" {% if selected_role_type == 'MANAGER' %}selected{% endif %}>Jefe</option>
+                            <option value="SUPERVISOR" {% if selected_role_type == 'SUPERVISOR' %}selected{% endif %}>Supervisor</option>
+                        </select>
+                        {% if employee_to_edit %}
+                            <input type="hidden" name="role_type" value="{{ employee_to_edit.role_type }}">
+                        {% endif %}
+                    </td>
+                    <td>
+                        <label for="status">Estatus</label>
+                        <select id="status" name="status">
+                            <option value="ACTIVO" {% if selected_status == 'ACTIVO' %}selected{% endif %}>Activo</option>
+                            <option value="BAJA" {% if selected_status == 'BAJA' %}selected{% endif %}>Baja</option>
+                            <option value="SUSPENDIDO" {% if selected_status == 'SUSPENDIDO' %}selected{% endif %}>Suspendido</option>
+                        </select>
+                    </td>
+                </tr>
+
+                <!-- Fila 2: Datos Personales -->
+                <tr>
+                    <td>
+                        <label for="first_name">Nombre</label>
+                        <input type="text" id="first_name" name="first_name" value="{% if form_data %}{{ form_data.first_name }}{% else %}{{ employee_to_edit.first_name|default:'' }}{% endif %}" required>
+                    </td>
+                    <td>
+                        <label for="last_name">Apellido</label>
+                        <input type="text" id="last_name" name="last_name" value="{% if form_data %}{{ form_data.last_name }}{% else %}{{ employee_to_edit.last_name|default:'' }}{% endif %}" required>
+                    </td>
+                    <td>
+                        <label for="username">Usuario</label>
+                        <input type="text" id="username" name="username" value="{{ employee_username|default:'' }}">
+                    </td>
+                </tr>
+
+                <!-- Fila 3: Credenciales y Área -->
+                <tr>
+                    <td>
+                        <label for="password">Contraseña</label>
+                        <input type="password" id="password" name="password" autocomplete="new-password">
+                    </td>
+                    <td>
+                        <label for="department_select">Departamento</label>
+                        <select id="department_select" name="department" data-current="{{ department_value|default:'' }}">
+                            <option value="">-- Selecciona un departamento --</option>
+                            {% for dept in departments %}
+                                <option value="{{ dept.name }}" {% if department_value == dept.name %}selected{% endif %}>{{ dept.name }}</option>
+                            {% endfor %}
+                            <option value="__custom__">+ Agregar nuevo</option>
+                        </select>
+                        <input type="text" id="department_custom" name="department_custom" class="custom-field" placeholder="Escribe el departamento nuevo">
+                    </td>
+                    <td>
+                        <label for="position_select">Puesto</label>
+                        <select id="position_select" name="position" data-current="{{ position_value|default:'' }}">
+                            <option value="">-- Selecciona un puesto --</option>
+                            {% for pos in positions %}
+                                <option value="{{ pos.name }}" {% if position_value == pos.name %}selected{% endif %}>{{ pos.name }}</option>
+                            {% endfor %}
+                            <option value="__custom__">+ Agregar nuevo</option>
+                        </select>
+                        <input type="text" id="position_custom" name="position_custom" class="custom-field" placeholder="Escribe el puesto nuevo">
+                    </td>
+                </tr>
+
+                <!-- Fila 4: Horarios -->
+                <tr>
+                    <td>
+                        <label for="schedule_id">Horario</label>
+                        <select id="schedule_id" name="schedule_id">
+                            <option value="">Sin cambios</option>
+                            {% for schedule in schedules %}
+                                <option value="{{ schedule.id }}" {% if selected_schedule_id|stringformat:"s" == schedule.id|stringformat:"s" %}selected{% endif %}>{{ schedule.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td>
+                        <label for="schedule_start_date">Inicio del horario</label>
+                        <input type="date" id="schedule_start_date" name="schedule_start_date" value="{% if form_data %}{{ schedule_start_date_value }}{% else %}{{ schedule_start_date_value|date:'Y-m-d'|default:'' }}{% endif %}">
+                    </td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="form-actions">
+            <button type="submit" class="btn employee-form-action">Guardar empleado</button>
+            {% if employee_to_edit %}
+                <a href="{% url 'rh-employees' %}" class="btn employee-form-action employee-cancel">Cancelar</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Número</th>
+                    <th>Nombre</th>
+                    <th>Departamento</th>
+                    <th>Puesto</th>
+                    <th>Horario</th>
+                    <th>Estatus</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for employee in employees %}
+                <tr>
+                    <td>{{ employee.employee_number }}</td>
+                    <td>{{ employee.first_name }} {{ employee.last_name }}</td>
+                    <td>{{ employee.department|default:"-" }}</td>
+                    <td>{{ employee.position|default:"-" }}</td>
+                    <td>
+                        {% for assignment in employee.schedule_assignments.all %}
+                            {% if assignment.active %}{{ assignment.schedule.name }}{% endif %}
+                        {% empty %}
+                            Sin asignar
+                        {% endfor %}
+                    </td>
+                    <td>{{ employee.get_status_display }}</td>
+                    <td><a href="{% url 'rh-employees' %}?edit={{ employee.id }}">Editar</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7">No hay empleados registrados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('employee-form');
+    const roleSelect = document.getElementById('role_type');
+    const employeeNumberInput = document.getElementById('employee_number');
+
+    if (roleSelect && !roleSelect.disabled && employeeNumberInput) {
+        roleSelect.addEventListener('change', function () {
+            const nextVal = this.value === 'RH'
+                ? employeeNumberInput.dataset.rh
+                : employeeNumberInput.dataset.worker;
+            if (nextVal) {
+                employeeNumberInput.value = nextVal;
+            }
+        });
+    }
+
+    function setupCustomField(selectId, customId) {
+        const select = document.getElementById(selectId);
+        const customInput = document.getElementById(customId);
+        if (!select || !customInput) return;
+
+        const currentValue = select.dataset.current;
+        if (currentValue && !select.value) {
+            select.value = '__custom__';
+            customInput.value = currentValue;
+        }
+
+        function toggle() {
+            const isCustom = select.value === '__custom__';
+            customInput.style.display = isCustom ? 'block' : 'none';
+            if (isCustom) {
+                customInput.focus();
+            }
+        }
+
+        select.addEventListener('change', toggle);
+        toggle();
+    }
+
+    setupCustomField('department_select', 'department_custom');
+    setupCustomField('position_select', 'position_custom');
+
+    if (form) {
+        form.addEventListener('submit', function () {
+            const pairs = [
+                ['department_select', 'department_custom', 'department'],
+                ['position_select', 'position_custom', 'position'],
+            ];
+            pairs.forEach(([selectId, customId, fieldName]) => {
+                const select = document.getElementById(selectId);
+                const customInput = document.getElementById(customId);
+                if (select && customInput && select.value === '__custom__') {
+                    select.name = `${fieldName}_old`;
+                    customInput.name = fieldName;
+                }
+            });
+        });
+    }
+});
+</script>
+{% endblock %}

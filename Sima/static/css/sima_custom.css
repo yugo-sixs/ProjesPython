@@ -1,0 +1,361 @@
+/* ==========================================================================
+   static/css/sima_custom.css (Unificado con módulo Login)
+   ========================================================================== */
+
+:root {
+    --sima-primario: #0f172a;      /* Azul marino industrial */
+    --sima-acento: #2563eb;        /* Azul corporativo */
+    --sima-acento-hover: #1d4ed8;  /* Azul corporativo oscuro para hover */
+    --sima-fondo: #f1f5f9;         /* Gris claro limpio */
+    --sima-texto: #1e293b;
+}
+
+*,
+*::before,
+*::after {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+}
+
+html {
+  line-height: 1.15;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+
+body {
+  margin: 0;
+  background-color: var(--sima-fondo);
+  color: var(--sima-texto);
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/*==========================================================================
+  Componentes Generales SIMA (Navbar, Tarjetas, Avatares, Semáforos)
+  ========================================================================== */
+
+/* Barra superior personalizada */
+.navbar-sima {
+  background: linear-gradient(90deg, var(--sima-primario) 0%, #1e3a8a 100%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+
+/* Tarjetas estilo panel profesional */
+.card-sima {
+  background: #ffffff;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  transition: transform 0.15s ease;
+}
+
+.card-sima:hover {
+  transform: translateY(-2px);
+}
+
+/* Foto circular del contratista */
+.avatar-contratista {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+}
+
+/* Etiquetas de semáforo */
+.badge-vigente { background-color: #dcfce7; color: #15803d; font-weight: 600; }
+.badge-por-vencer { background-color: #fef3c7; color: #b45309; font-weight: 600; }
+.badge-vencida { background-color: #fee2e2; color: #b91c1c; font-weight: 600; }
+.badge-sin-curso { background-color: #e2e8f0; color: #475569; font-weight: 600; }
+
+/*==========================================================================
+  Cuadrícula y Utilidades del Módulo Login (.cl-*)
+  ========================================================================== */
+
+.cl-icon {
+  height: 1em;
+  width: auto;
+  fill: currentColor;
+  display: inline-block;
+}
+
+.cl-container {
+  width: 100%;
+  padding-right: 15px;
+  padding-left: 15px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (min-width: 576px) {
+  .cl-container { max-width: 540px; }
+}
+@media (min-width: 768px) {
+  .cl-container { max-width: 720px; }
+}
+@media (min-width: 992px) {
+  .cl-container { max-width: 960px; }
+}
+@media (min-width: 1200px) {
+  .cl-container { max-width: 1140px; }
+}
+
+.cl-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -15px;
+  margin-left: -15px;
+}
+
+.cl-col-md-6,
+.cl-col-md-7,
+.cl-col-lg-5 {
+  position: relative;
+  width: 100%;
+  padding-right: 15px;
+  padding-left: 15px;
+}
+
+@media (min-width: 768px) {
+  .cl-col-md-6 { flex: 0 0 50%; max-width: 50%; }
+  .cl-col-md-7 { flex: 0 0 58.33333%; max-width: 58.33333%; }
+}
+
+@media (min-width: 992px) {
+  .cl-col-lg-5 { flex: 0 0 41.66667%; max-width: 41.66667%; }
+}
+
+.cl-d-flex { display: flex !important; }
+@media (min-width: 768px) {
+  .cl-d-md-flex { display: flex !important; }
+}
+
+.cl-justify-content-center { justify-content: center !important; }
+.cl-align-items-center { align-items: center !important; }
+.cl-w-50 { width: 50% !important; }
+.cl-mb-4 { margin-bottom: 1.5rem !important; }
+.cl-mb-5 { margin-bottom: 3rem !important; }
+.cl-px-3 { padding-right: 1rem !important; padding-left: 1rem !important; }
+.cl-p-4 { padding: 1.5rem !important; }
+
+@media (min-width: 768px) {
+  .cl-p-md-5 { padding: 3rem !important; }
+  .cl-text-md-right { text-align: right !important; }
+}
+
+.cl-text-center { text-align: center !important; }
+.cl-rounded { border-radius: 0.25rem !important; }
+.cl-rounded-left {
+  border-top-left-radius: 0.25rem !important;
+  border-bottom-left-radius: 0.25rem !important;
+}
+
+/*==========================================================================
+  Tarjeta y Controles de Inicio de Sesión (.login-wrap)
+  ========================================================================== */
+
+.ftco-section {
+  padding: 5em 0;
+}
+
+.heading-section {
+  font-size: 28px;
+  color: var(--sima-primario);
+  font-weight: 600;
+}
+
+.login-wrap {
+  position: relative;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 10px 34px -15px rgba(15, 23, 42, 0.2);
+}
+
+.login-wrap h3 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--sima-primario);
+}
+
+.login-wrap a {
+  transition: 0.2s all ease;
+  color: var(--sima-acento);
+  text-decoration: none;
+}
+
+.login-wrap a:hover,
+.login-wrap a:focus {
+  color: var(--sima-primario);
+  text-decoration: underline;
+  outline: none;
+}
+
+.login-wrap .icon {
+  width: 80px;
+  height: 80px;
+  background: var(--sima-primario);
+  border-radius: 50%;
+  font-size: 30px;
+  margin: 0 auto 12px auto;
+}
+
+.login-wrap .icon span {
+  color: #ffffff;
+}
+
+/* Inputs del formulario */
+.cl-form-group {
+  margin-bottom: 1rem;
+}
+
+.cl-form-control {
+  display: block;
+  width: 100%;
+  height: 50px;
+  padding: 0.375rem 0.85rem;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--sima-texto);
+  background-color: #ffffff;
+  background-clip: padding-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.cl-form-control::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+.cl-form-control:focus,
+.cl-form-control:active {
+  color: var(--sima-texto);
+  background-color: #ffffff;
+  border-color: var(--sima-acento);
+  outline: 0;
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.2);
+}
+
+.cl-form-control:disabled {
+  background-color: #e2e8f0;
+  opacity: 1;
+}
+
+/* Checkbox personalizado */
+.checkbox-wrap {
+  display: block;
+  position: relative;
+  padding-left: 30px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.checkbox-wrap input {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  height: 0;
+  width: 0;
+}
+
+.checkmark {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.checkmark:after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #cbd5e1;
+  border-radius: 3px;
+  background: #ffffff;
+  transition: 0.2s;
+}
+
+.checkbox-wrap input:checked ~ .checkmark:after {
+  display: block;
+  content: "\2713";
+  border-color: var(--sima-acento);
+  background: var(--sima-acento);
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.checkbox-primary {
+  color: var(--sima-texto);
+}
+
+.checkbox-primary input:checked ~ .checkmark:after {
+  color: var(--sima-acento);
+}
+
+/* Botones */
+.cl-btn {
+  display: inline-block;
+  font-family: inherit;
+  font-weight: 500;
+  text-align: center;
+  vertical-align: middle;
+  user-select: none;
+  border: 1px solid transparent;
+  padding: 0.5rem 1rem;
+  font-size: 15px;
+  line-height: 1.5;
+  border-radius: 40px;
+  cursor: pointer;
+  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.cl-btn:focus {
+  outline: 0;
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.25);
+}
+
+.cl-btn.disabled,
+.cl-btn:disabled {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.cl-btn.cl-btn-primary {
+  background-color: var(--sima-acento);
+  border-color: var(--sima-acento);
+  color: #ffffff;
+}
+
+.cl-btn.cl-btn-primary:hover,
+.cl-btn.cl-btn-primary:active {
+  background-color: var(--sima-primario);
+  border-color: var(--sima-primario);
+  color: #ffffff;
+}
+
+@media print {
+  *::before,
+  *::after {
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+  body,
+  .cl-container {
+    min-width: 992px !important;
+  }
+}
