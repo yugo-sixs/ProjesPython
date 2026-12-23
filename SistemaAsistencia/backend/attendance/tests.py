@@ -1,11 +1,11 @@
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
-from attendance.models import Employee, EmployeeSchedule, WorkSchedule, WorkScheduleDay
+from attendance.models import Attendance, Department, Employee, EmployeeSchedule, WorkSchedule, WorkScheduleDay
 from attendance.serializers import AttendanceCaptureSerializer
 from attendance.services import calculate_worked_hours
 
@@ -55,6 +55,60 @@ class EmployeeManagementTests(TestCase):
         self.assertEqual(employee.employee_number, "EMP-001")
         self.assertEqual(employee.role_type, "WORKER")
 
+    def test_existing_unlinked_user_is_reused_and_appears_in_employee_list(self):
+        rh_user = self.User.objects.create_user(username="rh_duplicate", password="secret123", is_staff=True)
+        existing_user = self.User.objects.create_user(username="Saul", password="existing123")
+        self.client.force_login(rh_user)
+
+        response = self.client.post(
+            "/rh/empleados/",
+            {
+                "first_name": "Carlos",
+                "last_name": "Pérez",
+                "username": "saul",
+                "department": "Departamento sin crear",
+                "position": "Puesto sin crear",
+                "status": "ACTIVO",
+                "role_type": "WORKER",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        employee = Employee.objects.get(first_name="Carlos", last_name="Pérez")
+        self.assertEqual(employee.user, existing_user)
+        self.assertEqual(employee.user.username, "Saul")
+        self.assertTrue(existing_user.check_password("existing123"))
+        self.assertTrue(Department.objects.filter(name="Departamento sin crear").exists())
+
+        response = self.client.get("/rh/empleados/")
+        self.assertContains(response, "Carlos Pérez")
+
+    def test_user_already_linked_to_employee_cannot_be_reused(self):
+        rh_user = self.User.objects.create_user(username="rh_duplicate_link", password="secret123", is_staff=True)
+        existing_user = self.User.objects.create_user(username="existing_employee_user", password="secret123")
+        Employee.objects.create(
+            user=existing_user,
+            employee_number="EMP-EXISTING",
+            first_name="Existing",
+            last_name="Employee",
+        )
+        self.client.force_login(rh_user)
+
+        response = self.client.post(
+            "/rh/empleados/",
+            {
+                "first_name": "Another",
+                "last_name": "Employee",
+                "username": "existing_employee_user",
+                "status": "ACTIVO",
+                "role_type": "WORKER",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ese usuario ya está asociado a otro empleado.")
+        self.assertEqual(Employee.objects.count(), 1)
+
     def test_rh_can_create_schedule_days(self):
         rh_user = self.User.objects.create_user(username="rh_schedule", password="secret123", is_staff=True)
         self.client.force_login(rh_user)
@@ -80,6 +134,27 @@ class EmployeeManagementTests(TestCase):
         self.assertEqual(schedule.days.count(), 7)
         self.assertEqual(WorkScheduleDay.objects.get(schedule=schedule, weekday=1).food_break_minutes, 60)
         self.assertTrue(WorkScheduleDay.objects.get(schedule=schedule, weekday=6).is_rest_day)
+
+    def test_manager_and_supervisor_profiles_can_authorize_overtime(self):
+        rh_user = self.User.objects.create_user(username="rh_profiles", password="secret123", is_staff=True)
+        self.client.force_login(rh_user)
+
+        for role_type in ("MANAGER", "SUPERVISOR"):
+            response = self.client.post(
+                "/rh/empleados/",
+                {
+                    "first_name": role_type.title(),
+                    "last_name": "Profile",
+                    "department": "Operaciones",
+                    "position": role_type.title(),
+                    "status": "ACTIVO",
+                    "role_type": role_type,
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+            employee = Employee.objects.get(first_name=role_type.title())
+            self.assertEqual(employee.role_type, role_type)
+            self.assertTrue(employee.user.is_staff)
 
     def test_worked_hours_exclude_food_break(self):
         total, overtime = calculate_worked_hours(
@@ -170,6 +245,119 @@ class RoleRedirectTests(TestCase):
         self.assertContains(response, "No tienes permiso para acceder a esta sección.")
         self.assertContains(response, 'class="nav-link permission-tab"')
         self.assertNotContains(response, 'href="/rh/empleados/"')
+
+
+class OvertimeAuthorizationTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+        self.rh_user = self.User.objects.create_user(
+            username="rh_authorizer",
+            password="secret123",
+            is_staff=True,
+        )
+        Employee.objects.create(
+            user=self.rh_user,
+            employee_number="RH-AUTH",
+            first_name="RH",
+            last_name="Authorizer",
+            role_type=Employee.RoleType.RH,
+        )
+        worker_user = self.User.objects.create_user(
+            username="worker_overtime",
+            password="secret123",
+        )
+        worker = Employee.objects.create(
+            user=worker_user,
+            employee_number="EMP-OVERTIME",
+            first_name="Worker",
+            last_name="Overtime",
+        )
+        self.attendance = Attendance.objects.create(
+            employee=worker,
+            date=date(2026, 12, 7),
+            check_in_time=time(8, 0),
+            check_out_time=time(18, 0),
+            total_hours=Decimal("9.00"),
+            overtime_hours=Decimal("1.00"),
+        )
+        self.client.force_login(self.rh_user)
+
+    def test_authorization_records_who_authorized_and_counts_in_weekly_report(self):
+        response = self.client.get(
+            "/rh/reportes/asistencias/",
+            {"empleado": self.attendance.employee_id},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Autorización de horas extra")
+        self.assertContains(response, "07/12/2026")
+        self.assertContains(response, "1.00")
+        self.assertContains(response, "Autorizar")
+        self.assertEqual(
+            response.context["weekly_summary"][0]["counted_hours"],
+            Decimal("8.00"),
+        )
+
+        response = self.client.post(
+            "/rh/reportes/asistencias/",
+            {"attendance_id": self.attendance.id, "action": "authorize"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        self.attendance.refresh_from_db()
+        self.assertTrue(self.attendance.overtime_authorized)
+        self.assertEqual(self.attendance.overtime_authorized_by, self.rh_user)
+        self.assertIsNotNone(self.attendance.overtime_authorized_at)
+
+        response = self.client.get(
+            "/rh/reportes/asistencias/",
+            {"empleado": self.attendance.employee_id},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["weekly_summary"][0]["counted_hours"],
+            Decimal("9.00"),
+        )
+        self.assertContains(response, "Autorizada")
+        self.assertContains(response, "Quitar autorización")
+        self.assertContains(response, "rh_authorizer")
+
+    def test_overtime_controls_are_restricted_to_rh_and_superusers(self):
+        manager_user = self.User.objects.create_user(
+            username="manager_overtime",
+            password="secret123",
+            is_staff=True,
+        )
+        Employee.objects.create(
+            user=manager_user,
+            employee_number="EMP-MANAGER-OVERTIME",
+            first_name="Manager",
+            last_name="Overtime",
+            role_type=Employee.RoleType.MANAGER,
+        )
+        self.client.force_login(manager_user)
+
+        response = self.client.get("/rh/reportes/asistencias/")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["puede_autorizar_horas_extra"])
+        self.assertNotContains(response, "Autorización de horas extra")
+
+        response = self.client.post(
+            "/rh/reportes/asistencias/",
+            {"attendance_id": self.attendance.id, "action": "authorize"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.attendance.refresh_from_db()
+        self.assertFalse(self.attendance.overtime_authorized)
+
+        superuser = self.User.objects.create_superuser(
+            username="overtime_superuser",
+            password="secret123",
+        )
+        self.client.force_login(superuser)
+        response = self.client.get("/rh/reportes/asistencias/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["puede_autorizar_horas_extra"])
+        self.assertContains(response, "Autorización de horas extra")
 
 
 class AttendanceApiValidationTests(TestCase):

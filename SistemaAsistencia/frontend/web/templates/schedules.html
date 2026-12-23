@@ -1,4 +1,4 @@
-{% extends 'attendance/base.html' %}
+{% extends 'base.html' %}
 {% block title %}Horarios{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
@@ -52,11 +52,11 @@
                         {% for row in schedule_day_rows %}
                             <tr>
                                 <td class="fw-semibold">{{ row.label }}</td>
-                                <td><input class="form-control form-control-sm" type="time" name="day_{{ row.weekday }}_start_time" value="{{ row.start_time }}"></td>
-                                <td><input class="form-control form-control-sm" type="time" name="day_{{ row.weekday }}_end_time" value="{{ row.end_time }}"></td>
+                                <td><input class="form-control form-control-sm schedule-start-time" type="time" name="day_{{ row.weekday }}_start_time" value="{{ row.start_time }}"></td>
+                                <td><input class="form-control form-control-sm schedule-end-time" type="time" name="day_{{ row.weekday }}_end_time" value="{{ row.end_time }}"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" name="day_{{ row.weekday }}_tolerance_minutes" value="{{ row.tolerance_minutes }}"></td>
-                                <td><input class="form-control form-control-sm" type="number" min="0" step="0.25" name="day_{{ row.weekday }}_regular_hours" value="{{ row.regular_hours }}"></td>
-                                <td><input class="form-control form-control-sm" type="number" min="0" name="day_{{ row.weekday }}_food_break_minutes" value="{{ row.food_break_minutes }}"></td>
+                                <td><input class="form-control form-control-sm schedule-regular-hours" type="number" min="0" step="0.25" name="day_{{ row.weekday }}_regular_hours" value="{{ row.regular_hours }}"></td>
+                                <td><input class="form-control form-control-sm schedule-food-break-minutes" type="number" min="0" name="day_{{ row.weekday }}_food_break_minutes" value="{{ row.food_break_minutes }}"></td>
                                 <td>
                                     <input class="form-check-input" type="checkbox" name="day_{{ row.weekday }}_is_rest_day" {% if row.is_rest_day %}checked{% endif %}>
                                 </td>
@@ -99,4 +99,72 @@
         </table>
     </div>
 </div>
+
+<script>
+    function calculateScheduleEndTime(startTime, regularHours, foodBreakMinutes) {
+        if (!startTime) {
+            return "";
+        }
+
+        const parts = startTime.split(":").map(Number);
+        const hours = parts[0];
+        const minutes = parts[1];
+        const workMinutes = Math.round(Number(regularHours) * 60);
+        const breakMinutes = Number(foodBreakMinutes);
+
+        if (
+            !Number.isInteger(hours)
+            || !Number.isInteger(minutes)
+            || !Number.isFinite(workMinutes)
+            || !Number.isFinite(breakMinutes)
+        ) {
+            return "";
+        }
+
+        const totalMinutes = hours * 60 + minutes + workMinutes + breakMinutes;
+        const normalizedMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+        const endHours = Math.floor(normalizedMinutes / 60);
+        const endMinutes = normalizedMinutes % 60;
+
+        return `${String(endHours).padStart(2, "0")}:${String(endMinutes).padStart(2, "0")}`;
+    }
+
+    function updateScheduleEndTime(row) {
+        const startInput = row.querySelector(".schedule-start-time");
+        const endInput = row.querySelector(".schedule-end-time");
+        const regularHoursInput = row.querySelector(".schedule-regular-hours");
+        const foodBreakInput = row.querySelector(".schedule-food-break-minutes");
+
+        if (!startInput || !endInput || !regularHoursInput || !foodBreakInput) {
+            return;
+        }
+
+        const endTime = calculateScheduleEndTime(
+            startInput.value,
+            regularHoursInput.value,
+            foodBreakInput.value,
+        );
+
+        if (endTime) {
+            endInput.value = endTime;
+        }
+    }
+
+    document.querySelectorAll(".schedule-start-time").forEach((startInput) => {
+        const row = startInput.closest("tr");
+        if (!row) {
+            return;
+        }
+
+        startInput.addEventListener("input", () => updateScheduleEndTime(row));
+        row.querySelector(".schedule-regular-hours")?.addEventListener(
+            "input",
+            () => updateScheduleEndTime(row),
+        );
+        row.querySelector(".schedule-food-break-minutes")?.addEventListener(
+            "input",
+            () => updateScheduleEndTime(row),
+        );
+    });
+</script>
 {% endblock %}

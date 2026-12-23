@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+{% block title %}Reporte de asistencias{% endblock %}
+{% block content %}
+<style>
+    .attendance-report__thumbnail {
+        width: 60px;
+        height: 60px;
+        object-fit: cover;
+        border-radius: 8px;
+    }
+</style>
+<h1>Reporte de asistencias</h1>
+<div class="card">
+    <form method="get">
+        <label for="empleado">Empleado</label>
+        <select id="empleado" name="empleado">
+            <option value="">Seleccione un empleado</option>
+            {% for empleado in empleados_activos %}
+            <option value="{{ empleado.pk }}" {% if empleado_id == empleado.pk|stringformat:"s" %}selected{% endif %}>
+                {{ empleado.employee_number }} - {{ empleado.first_name }} {{ empleado.last_name }}
+            </option>
+            {% endfor %}
+        </select>
+        <label for="start_date">Desde</label>
+        <input id="start_date" type="date" name="start_date" value="{{ start_date }}">
+        <label for="end_date">Hasta</label>
+        <input id="end_date" type="date" name="end_date" value="{{ end_date }}">
+        <button type="submit" class="btn">Filtrar</button>
+        {% if empleado_seleccionado %}
+        <a class="btn" href="?start_date={{ start_date }}&amp;end_date={{ end_date }}">Limpiar filtro</a>
+        {% endif %}
+    </form>
+</div>
+<div class="card">
+    <h2>Asistencias por empleado</h2>
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Empleado</th>
+                <th>Fecha</th>
+                <th>Hora de entrada</th>
+                <th>Hora de salida</th>
+                <th>Tipo de jornada</th>
+                <th>Estado</th>
+                <th>Observaciones</th>
+                <th>Horas trabajadas</th>
+                <th>Horas extra</th>
+                <th>Autorización</th>
+                <th>Autorizó</th>
+                <th>Ubicación</th>
+                <th>Rostro</th>
+                <th>Lugar</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if empleado_seleccionado %}
+                {% for attendance in asistencias_por_empleado %}
+                {% with attendance.report_records|first as registro %}
+                <tr>
+                    <td>{{ attendance.employee }}</td>
+                    <td>{{ attendance.date|date:"d/m/Y" }}</td>
+                    <td>{{ attendance.check_in_time|time:"H:i"|default:"-" }}</td>
+                    <td>{{ attendance.check_out_time|time:"H:i"|default:"-" }}</td>
+                    <td>{{ attendance.schedule_day.schedule.name|default:"-" }}</td>
+                    <td>{{ attendance.get_status_display|default:"Sin estatus" }}</td>
+                    <td>{{ attendance.notes|default:"-" }}</td>
+                    <td>{{ attendance.total_hours }}</td>
+                    <td>{{ attendance.overtime_hours }}</td>
+                    <td>
+                        {% if attendance.overtime_hours > 0 %}
+                            {% if attendance.overtime_authorized %}Autorizada{% else %}Pendiente{% endif %}
+                        {% else %}
+                            Sin horas extra
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if attendance.overtime_authorized_by %}
+                            {{ attendance.overtime_authorized_by.get_full_name|default:attendance.overtime_authorized_by.username }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if registro and registro.latitude is not None or registro and registro.longitude is not None %}
+                            {% if registro.latitude is not None %}Lat: {{ registro.latitude|floatformat:4 }}{% else %}Lat: -{% endif %},
+                            {% if registro.longitude is not None %}Long: {{ registro.longitude|floatformat:4 }}{% else %}Long: -{% endif %}
+                        {% else %}
+                            Sin ubicación
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if registro and registro.employee_photo %}
+                            <a href="{{ registro.employee_photo.url }}" target="_blank" rel="noopener">
+                                <img class="attendance-report__thumbnail" src="{{ registro.employee_photo.url }}" alt="Rostro de {{ attendance.employee }}">
+                            </a>
+                        {% else %}
+                            Sin imagen
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if registro and registro.environment_photo %}
+                            <a href="{{ registro.environment_photo.url }}" target="_blank" rel="noopener">
+                                <img class="attendance-report__thumbnail" src="{{ registro.environment_photo.url }}" alt="Lugar de {{ attendance.employee }}">
+                            </a>
+                        {% else %}
+                            Sin imagen
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endwith %}
+                {% empty %}
+                <tr><td colspan="14">No hay asistencias para el empleado y período seleccionados.</td></tr>
+                {% endfor %}
+            {% else %}
+            <tr><td colspan="14">Seleccione un empleado para consultar sus asistencias</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% if puede_autorizar_horas_extra %}
+<div class="card">
+    <h3>Autorización de horas extra</h3>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Empleado</th>
+                    <th>Día trabajado</th>
+                    <th>Horas extra</th>
+                    <th>Estado</th>
+                    <th>Autorizó</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for attendance in horas_extra %}
+                <tr>
+                    <td>{{ attendance.employee }}</td>
+                    <td>{{ attendance.date|date:"d/m/Y" }}</td>
+                    <td>{{ attendance.overtime_hours }}</td>
+                    <td>{% if attendance.overtime_authorized %}Autorizada{% else %}Pendiente{% endif %}</td>
+                    <td>
+                        {% if attendance.overtime_authorized_by %}
+                            {{ attendance.overtime_authorized_by.get_full_name|default:attendance.overtime_authorized_by.username }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form method="post" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="attendance_id" value="{{ attendance.id }}">
+                            {% if attendance.overtime_authorized %}
+                                <input type="hidden" name="action" value="revoke">
+                                <button type="submit" class="btn btn-sm">Quitar autorización</button>
+                            {% else %}
+                                <input type="hidden" name="action" value="authorize">
+                                <button type="submit" class="btn btn-sm">Autorizar</button>
+                            {% endif %}
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6">No hay horas extra para el período seleccionado.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% if empleado_seleccionado %}
+<div class="stats">
+    <div class="stat"><h3>Total</h3><p>{{ summary.total }}</p></div>
+    <div class="stat"><h3>Puntuales</h3><p>{{ summary.puntuales }}</p></div>
+    <div class="stat"><h3>Tolerancias</h3><p>{{ summary.tolerancias }}</p></div>
+    <div class="stat"><h3>Retardos</h3><p>{{ summary.retardos }}</p></div>
+    <div class="stat"><h3>Faltas</h3><p>{{ summary.faltas }}</p></div>
+    <div class="stat"><h3>Justificados</h3><p>{{ summary.justificados }}</p></div>
+</div>
+<div class="card">
+    <h2>Horas trabajadas por semana</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Semana</th>
+                <th>Empleado</th>
+                <th>Horas contadas</th>
+                <th>Horas extra autorizadas</th>
+                <th>Horas extra pendientes</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for week in weekly_summary %}
+            <tr>
+                <td>{{ week.week_start|date:"d/m/Y" }} - {{ week.week_end|date:"d/m/Y" }}</td>
+                <td>{{ week.employee }}</td>
+                <td>{{ week.counted_hours }}</td>
+                <td>{{ week.authorized_overtime_hours }}</td>
+                <td>{{ week.unauthorized_overtime_hours }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5">No hay horas para el período seleccionado.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<div class="card">
+    <h3>Registros de Asistencia</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Empleado</th>
+                <th>Fecha</th>
+                <th>Estatus</th>
+            
+                
+            </tr>
+        </thead>
+        <tbody>
+            {% for attendance in attendances %}
+            <tr>
+                <td>{{ attendance.employee }}</td>
+                <td>{{ attendance.date }}</td>
+                <td>{{ attendance.get_status_display|default:'Sin estatus' }}</td>
+                
+                
+            </tr>
+            {% empty %}
+            <tr><td colspan="3">No hay registros de asistencia de hoy.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

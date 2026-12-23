@@ -42,6 +42,8 @@ class Employee(models.Model):
     class RoleType(models.TextChoices):
         WORKER = "WORKER", "Trabajador"
         RH = "RH", "RH"
+        MANAGER = "MANAGER", "Jefe"
+        SUPERVISOR = "SUPERVISOR", "Supervisor"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="employee")
     employee_number = models.CharField(max_length=50, unique=True)
@@ -142,6 +144,15 @@ class Attendance(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, null=True, blank=True)
     total_hours = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     overtime_hours = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    overtime_authorized = models.BooleanField(default=False)
+    overtime_authorized_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="authorized_overtimes",
+    )
+    overtime_authorized_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
     modified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

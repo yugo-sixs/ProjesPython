@@ -51,6 +51,8 @@ def has_permission(user, permission):
     if not user.is_authenticated:
         return False
     if permission == 'puede_registrar_urgencias':
+        if user.is_superuser:
+            return True
         return user.grupos_permiso.filter(puede_registrar_urgencias=True).exists()
     if has_role(user, 'administrador'):
         return True

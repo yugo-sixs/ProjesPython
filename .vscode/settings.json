@@ -10,5 +10,6 @@
         "inventario",
         "Resiclaje",
         "Transaccion"
-    ]
+    ],
+    "java.compile.nullAnalysis.mode": "automatic"
 }

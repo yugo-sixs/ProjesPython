@@ -1,10 +1,12 @@
 import re
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
-from django.http import HttpResponseForbidden
+from django.db.models import Prefetch
+from django.http import HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -70,7 +72,7 @@ def build_unique_username(first_name, last_name):
 
 
 def welcome_view(request):
-    return render(request, "attendance/welcome.html")
+    return render(request, "welcome.html")
 
 
 def logout_view(request):
@@ -103,7 +105,7 @@ def rh_login_view(request):
     else:
         form = AuthenticationForm(request)
 
-    return render(request, "attendance/login.html", {"form": form})
+    return render(request, "login.html", {"form": form})
 
 
 @login_required(login_url="rh-login")
@@ -111,7 +113,7 @@ def rh_admin_dashboard_view(request):
     if not request.user.is_superuser:
         return HttpResponseForbidden("No tienes acceso a este panel")
 
-    return render(request, "attendance/admin_dashboard.html")
+    return render(request, "admin_dashboard.html")
 
 
 @login_required(login_url="rh-login")
@@ -128,7 +130,7 @@ def rh_dashboard_view(request):
 
     return render(
         request,
-        "attendance/dashboard.html",
+        "dashboard.html",
         {
             "total_employees": total_employees,
             "active_schedules": active_schedules,
@@ -146,7 +148,7 @@ def rh_my_attendance_view(request):
     employee = getattr(request.user, "employee", None)
     return render(
         request,
-        "attendance/my_attendance.html",
+        "my_attendance.html",
         {
             "employee_name": str(employee) if employee else request.user.username,
             "employee_number": employee.employee_number if employee else "N/A",
@@ -159,11 +161,128 @@ def rh_employees_view(request):
     if not request.user.is_superuser and not request.user.is_staff:
         return HttpResponseForbidden("No tienes acceso a esta vista")
 
+    def render_employee_page(employee_to_edit=None, form_data=None, form_error=""):
+        employee_username = (
+            employee_to_edit.user.username
+            if employee_to_edit and employee_to_edit.user_id
+            else ""
+        )
+        active_schedule = (
+            employee_to_edit.schedule_assignments.filter(active=True).select_related("schedule").first()
+            if employee_to_edit
+            else None
+        )
+        employees = Employee.objects.prefetch_related("schedule_assignments__schedule").order_by(
+            "first_name",
+            "last_name",
+        )
+        schedules = WorkSchedule.objects.filter(active=True).order_by("name")
+        departments = Department.objects.filter(active=True).order_by("name")
+        positions = Position.objects.filter(active=True).order_by("name")
+        role_type_context = employee_to_edit.role_type if employee_to_edit else Employee.RoleType.WORKER
+
+        if form_data:
+            employee_number_value = form_data.get("employee_number", "")
+            employee_username = form_data.get("username", "")
+            selected_role_type = form_data.get("role_type", Employee.RoleType.WORKER)
+            selected_status = form_data.get("status", Employee.Status.ACTIVE)
+            department_value = form_data.get("department") or form_data.get("department_old", "")
+            position_value = form_data.get("position") or form_data.get("position_old", "")
+            selected_schedule_id = form_data.get("schedule_id", "")
+            schedule_start_date_value = form_data.get("schedule_start_date", "")
+        else:
+            employee_number_value = (
+                employee_to_edit.employee_number if employee_to_edit else build_next_employee_number(role_type_context)
+            )
+            selected_role_type = role_type_context
+            selected_status = employee_to_edit.status if employee_to_edit else Employee.Status.ACTIVE
+            department_value = employee_to_edit.department if employee_to_edit else ""
+            position_value = employee_to_edit.position if employee_to_edit else ""
+            selected_schedule_id = active_schedule.schedule_id if active_schedule else ""
+            schedule_start_date_value = active_schedule.start_date if active_schedule else ""
+
+        return render(
+            request,
+            "employees.html",
+            {
+                "employees": employees,
+                "employee_to_edit": employee_to_edit,
+                "employee_username": employee_username,
+                "employee_number_value": employee_number_value,
+                "selected_role_type": selected_role_type,
+                "selected_status": selected_status,
+                "department_value": department_value,
+                "position_value": position_value,
+                "selected_schedule_id": selected_schedule_id,
+                "schedule_start_date_value": schedule_start_date_value,
+                "form_data": form_data,
+                "form_error": form_error,
+                "next_employee_number": build_next_employee_number(role_type_context),
+                "next_rh_number": build_next_employee_number("RH"),
+                "next_worker_number": build_next_employee_number("WORKER"),
+                "active_schedule": active_schedule,
+                "schedules": schedules,
+                "departments": departments,
+                "positions": positions,
+            },
+        )
+
+    def render_username_error(employee_to_edit, message):
+        submitted_fields = (
+            "employee_id",
+            "employee_number",
+            "role_type",
+            "status",
+            "first_name",
+            "last_name",
+            "username",
+            "department",
+            "department_old",
+            "department_custom",
+            "position",
+            "position_old",
+            "position_custom",
+            "schedule_id",
+            "schedule_start_date",
+        )
+        form_data = {field: request.POST.get(field, "") for field in submitted_fields}
+        return render_employee_page(
+            employee_to_edit,
+            form_data=form_data,
+            form_error=message,
+        )
+
     if request.method == "POST":
         employee_id = request.POST.get("employee_id")
         employee = Employee.objects.get(pk=employee_id) if employee_id else None
         if employee is None:
             employee = Employee()
+
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "").strip()
+        User = get_user_model()
+        existing_user = None
+        conflicting_users = User.objects.filter(username__iexact=username) if username else User.objects.none()
+        if employee.user_id:
+            conflicting_users = conflicting_users.exclude(pk=employee.user_id)
+        existing_user = conflicting_users.first()
+        if existing_user:
+            employee_to_edit = employee if employee_id else None
+            if employee_id:
+                return render_username_error(
+                    employee_to_edit,
+                    "Ese nombre de usuario ya pertenece a otra cuenta.",
+                )
+            if existing_user.is_superuser:
+                return render_username_error(
+                    None,
+                    "No se puede vincular una cuenta superusuario como empleado.",
+                )
+            if Employee.objects.filter(user_id=existing_user.pk).exists():
+                return render_username_error(
+                    None,
+                    "Ese usuario ya está asociado a otro empleado.",
+                )
 
         # Obtener el rol_type antes de asignarlo
         role_type = request.POST.get("role_type", Employee.RoleType.WORKER)
@@ -207,8 +326,6 @@ def rh_employees_view(request):
         else:
             employee.position = ""
         
-        username = request.POST.get("username", "").strip()
-        password = request.POST.get("password", "").strip()
         status_value = request.POST.get("status", Employee.Status.ACTIVE)
         schedule_id = request.POST.get("schedule_id")
         schedule_start_date = request.POST.get("schedule_start_date") or timezone.localdate()
@@ -217,10 +334,18 @@ def rh_employees_view(request):
         employee.status = status_value
 
         if not employee.user_id:
-            User = get_user_model()
-            username_value = username or build_unique_username(first_name, last_name)
-            user = User.objects.create_user(username=username_value, password=password or "empleado123")
-            user.is_staff = role_type == Employee.RoleType.RH
+            if existing_user:
+                user = existing_user
+                if password:
+                    user.set_password(password)
+            else:
+                username_value = username or build_unique_username(first_name, last_name)
+                user = User.objects.create_user(username=username_value, password=password or "empleado123")
+            user.is_staff = role_type in (
+                Employee.RoleType.RH,
+                Employee.RoleType.MANAGER,
+                Employee.RoleType.SUPERVISOR,
+            )
             user.is_superuser = False
             user.save(update_fields=["is_staff", "is_superuser"])
             employee.user = user
@@ -229,7 +354,11 @@ def rh_employees_view(request):
             employee.user.username = username_value
             if password:
                 employee.user.set_password(password)
-            employee.user.is_staff = role_type == Employee.RoleType.RH
+            employee.user.is_staff = role_type in (
+                Employee.RoleType.RH,
+                Employee.RoleType.MANAGER,
+                Employee.RoleType.SUPERVISOR,
+            )
             employee.user.is_superuser = False
             employee.user.save()
 
@@ -248,41 +377,8 @@ def rh_employees_view(request):
         return redirect("rh-employees")
 
     editing_id = request.GET.get("edit")
-    employee_to_edit = None
-    if editing_id:
-        employee_to_edit = get_object_or_404(Employee, pk=editing_id)
-
-    employee_username = employee_to_edit.user.username if employee_to_edit and employee_to_edit.user_id else ""
-    active_schedule = (
-        employee_to_edit.schedule_assignments.filter(active=True).select_related("schedule").first()
-        if employee_to_edit
-        else None
-    )
-
-    employees = Employee.objects.prefetch_related("schedule_assignments__schedule").order_by("first_name", "last_name")
-    schedules = WorkSchedule.objects.filter(active=True).order_by("name")
-    departments = Department.objects.filter(active=True).order_by("name")
-    positions = Position.objects.filter(active=True).order_by("name")
-    
-    # Determinar el tipo de rol seleccionado para mostrar el próximo número correcto
-    role_type_context = employee_to_edit.role_type if employee_to_edit else "WORKER"
-    
-    return render(
-        request,
-        "attendance/employees.html",
-        {
-            "employees": employees,
-            "employee_to_edit": employee_to_edit,
-            "employee_username": employee_username,
-            "next_employee_number": build_next_employee_number(role_type_context),
-            "next_rh_number": build_next_employee_number("RH"),
-            "next_worker_number": build_next_employee_number("WORKER"),
-            "active_schedule": active_schedule,
-            "schedules": schedules,
-            "departments": departments,
-            "positions": positions,
-        },
-    )
+    employee_to_edit = get_object_or_404(Employee, pk=editing_id) if editing_id else None
+    return render_employee_page(employee_to_edit)
 
 
 def parse_decimal(value, default):
@@ -313,6 +409,48 @@ def build_schedule_day_rows(schedule=None):
             }
         )
     return rows
+
+
+def build_weekly_attendance_summary(queryset):
+    summaries = {}
+    for attendance in queryset:
+        week_start = attendance.date - timedelta(days=attendance.date.weekday())
+        key = (week_start, attendance.employee_id)
+        if key not in summaries:
+            summaries[key] = {
+                "week_start": week_start,
+                "week_end": week_start + timedelta(days=6),
+                "employee": attendance.employee,
+                "counted_hours": Decimal("0.00"),
+                "authorized_overtime_hours": Decimal("0.00"),
+                "unauthorized_overtime_hours": Decimal("0.00"),
+            }
+
+        overtime = attendance.overtime_hours or Decimal("0.00")
+        regular_hours = max(
+            Decimal("0.00"),
+            (attendance.total_hours or Decimal("0.00")) - overtime,
+        )
+        summary = summaries[key]
+        summary["counted_hours"] += regular_hours
+        if attendance.overtime_authorized:
+            summary["counted_hours"] += overtime
+            summary["authorized_overtime_hours"] += overtime
+        else:
+            summary["unauthorized_overtime_hours"] += overtime
+
+    return sorted(
+        summaries.values(),
+        key=lambda item: (item["week_start"], item["employee"].employee_number),
+        reverse=True,
+    )
+
+
+def can_manage_overtime(user):
+    return user.is_superuser or Employee.objects.filter(
+        user_id=user.pk,
+        role_type=Employee.RoleType.RH,
+    ).exists()
 
 
 def save_schedule_days(schedule, post_data):
@@ -361,7 +499,7 @@ def rh_schedules_view(request):
     schedules = WorkSchedule.objects.prefetch_related("days").order_by("name")
     return render(
         request,
-        "attendance/schedules.html",
+        "schedules.html",
         {
             "schedules": schedules,
             "schedule_to_edit": schedule_to_edit,
@@ -374,30 +512,114 @@ def rh_schedules_view(request):
 def rh_attendance_report_view(request):
     if not request.user.is_superuser and not request.user.is_staff:
         return HttpResponseForbidden("No tienes acceso a esta vista")
+
+    puede_autorizar_horas_extra = can_manage_overtime(request.user)
+    if request.method == "POST":
+        if not puede_autorizar_horas_extra:
+            return HttpResponseForbidden("Solo RH y superadministradores pueden autorizar horas extra")
+
+        action = request.POST.get("action")
+        attendance_id = request.POST.get("attendance_id")
+        attendance = get_object_or_404(Attendance, pk=attendance_id)
+
+        if action not in ("authorize", "revoke"):
+            return HttpResponseBadRequest("Acción de autorización inválida")
+        if attendance.overtime_hours <= Decimal("0.00"):
+            return HttpResponseBadRequest("El registro no tiene horas extra")
+
+        if action == "authorize":
+            attendance.overtime_authorized = True
+            attendance.overtime_authorized_by = request.user
+            attendance.overtime_authorized_at = timezone.now()
+        else:
+            attendance.overtime_authorized = False
+            attendance.overtime_authorized_by = None
+            attendance.overtime_authorized_at = None
+        attendance.save(
+            update_fields=[
+                "overtime_authorized",
+                "overtime_authorized_by",
+                "overtime_authorized_at",
+                "updated_at",
+            ]
+        )
+        return redirect(request.get_full_path())
+
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
 
-    queryset = Attendance.objects.select_related("employee")
+    queryset = Attendance.objects.select_related(
+        "employee",
+        "schedule_day__schedule",
+        "overtime_authorized_by",
+    )
     if start_date:
         queryset = queryset.filter(date__gte=start_date)
     if end_date:
         queryset = queryset.filter(date__lte=end_date)
 
-    summary = {
-        "total": queryset.count(),
-        "puntuales": queryset.filter(status=Attendance.Status.ON_TIME).count(),
-        "tolerancias": queryset.filter(status=Attendance.Status.TOLERANCE).count(),
-        "retardos": queryset.filter(status=Attendance.Status.LATE).count(),
-        "faltas": queryset.filter(status=Attendance.Status.ABSENT).count(),
-        "justificados": queryset.filter(status=Attendance.Status.JUSTIFIED).count(),
-    }
+    horas_extra = (
+        queryset.filter(overtime_hours__gt=Decimal("0.00")).order_by(
+            "overtime_authorized",
+            "-date",
+            "employee__employee_number",
+        )
+        if puede_autorizar_horas_extra
+        else queryset.none()
+    )
+
+    empleados_activos = Employee.objects.filter(status=Employee.Status.ACTIVE).order_by(
+        "last_name",
+        "first_name",
+        "employee_number",
+    )
+    empleado_id = request.GET.get("empleado")
+    empleado_seleccionado = (
+        empleados_activos.filter(pk=empleado_id).first()
+        if empleado_id and empleado_id.isdecimal()
+        else None
+    )
+    asistencias_por_empleado = queryset.none()
+    summary = None
+    weekly_summary = []
+    if empleado_seleccionado:
+        asistencias_empleado = queryset.filter(employee=empleado_seleccionado)
+        asistencias_por_empleado = asistencias_empleado.order_by("-date").prefetch_related(
+            Prefetch(
+                "records",
+                queryset=AttendanceRecord.objects.order_by("device_datetime"),
+                to_attr="report_records",
+            )
+        )
+        summary = {
+            "total": asistencias_empleado.count(),
+            "puntuales": asistencias_empleado.filter(status=Attendance.Status.ON_TIME).count(),
+            "tolerancias": asistencias_empleado.filter(status=Attendance.Status.TOLERANCE).count(),
+            "retardos": asistencias_empleado.filter(status=Attendance.Status.LATE).count(),
+            "faltas": asistencias_empleado.filter(status=Attendance.Status.ABSENT).count(),
+            "justificados": asistencias_empleado.filter(status=Attendance.Status.JUSTIFIED).count(),
+        }
+        weekly_summary = build_weekly_attendance_summary(asistencias_empleado)
+    asistencias_todas = queryset.order_by("-date")[:50]
+    asistencias_hoy = queryset.filter(date=timezone.localdate()).order_by(
+        "-date",
+        "employee__employee_number",
+    )[:50]
 
     return render(
         request,
-        "attendance/attendance_report.html",
+        "attendance_report.html",
         {
-            "attendances": queryset.order_by("-date")[:50],
+            "empleados_activos": empleados_activos,
+            "empleado_id": str(empleado_seleccionado.pk) if empleado_seleccionado else "",
+            "empleado_seleccionado": empleado_seleccionado,
+            "asistencias_por_empleado": asistencias_por_empleado,
+            "asistencias_todas": asistencias_todas,
+            "attendances": asistencias_hoy,
             "summary": summary,
+            "weekly_summary": weekly_summary,
+            "horas_extra": horas_extra,
+            "puede_autorizar_horas_extra": puede_autorizar_horas_extra,
             "start_date": start_date or "",
             "end_date": end_date or "",
         },

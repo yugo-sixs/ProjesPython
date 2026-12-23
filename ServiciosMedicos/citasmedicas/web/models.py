@@ -195,7 +195,12 @@ class RecepcionUrgencias(models.Model):
     ambulancia_entrega = models.CharField(max_length=160, blank=True)
     ambulancia_observaciones = models.TextField(blank=True)
     registrado_por = models.ForeignKey(
-        Personal, on_delete=models.PROTECT, related_name='recepciones_urgencias_registradas',
+        Personal, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='recepciones_urgencias_registradas',
+    )
+    registrado_por_usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='recepciones_urgencias_registradas_como_usuario',
     )
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='EN_ESPERA')
     valorado_por = models.ForeignKey(

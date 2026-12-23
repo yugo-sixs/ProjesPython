@@ -181,12 +181,19 @@ def crear_personal(request, personal_id=None):
         "especialidades": especialidades,
         "usuarios": usuarios,
         "form": form,
+        "personal_lista": Personal.objects.select_related(
+            'usuario', 'especialidad', 'estatus'
+        ).order_by('nombre', 'apellidopaterno'),
     })
 
 
 @login_required
 @role_required('administrador')
 def listar_personal(request):
+    if request.method == 'POST':
+        # Compatibilidad con formularios abiertos desde una versión anterior
+        # que publicaban de vuelta en /personal/.
+        return crear_personal(request)
     return render(request, "crear_personal.html", {
         "personal": Personal(),
         "form": PersonalForm(),
@@ -321,7 +328,7 @@ def detalle_paciente(request, paciente_id):
         'consultas': consultas,
         'citas': Cita.objects.filter(paciente=paciente).select_related('doctor').order_by('-fecha_cita'),
         'urgencias': RecepcionUrgencias.objects.filter(paciente=paciente).select_related(
-            'registrado_por', 'valorado_por'
+            'registrado_por', 'registrado_por_usuario', 'valorado_por'
         ).order_by('-fecha_ingreso'),
     })
 
@@ -553,7 +560,7 @@ def entrada_inventario(request):
 @permission_required('puede_ver_urgencias')
 def listar_urgencias(request):
     recepciones = RecepcionUrgencias.objects.select_related(
-        'paciente', 'registrado_por', 'valorado_por', 'cita'
+        'paciente', 'registrado_por', 'registrado_por_usuario', 'valorado_por', 'cita'
     ).order_by('fecha_salida', 'fecha_ingreso')
     return render(request, 'lista_urgencias.html', {'recepciones': recepciones})
 
@@ -562,7 +569,7 @@ def listar_urgencias(request):
 @permission_required('puede_registrar_urgencias')
 def registrar_urgencias(request):
     personal_registrador = Personal.objects.filter(usuario=request.user).first()
-    if personal_registrador is None:
+    if personal_registrador is None and not request.user.is_superuser:
         messages.error(
             request,
             'Tu cuenta tiene el permiso de Urgencias, pero debe vincularse con un registro de Personal para identificar quién recibió al paciente.',
@@ -584,6 +591,9 @@ def registrar_urgencias(request):
                     recepcion = form.save(commit=False)
                     recepcion.folio = f'{periodo}{consecutivo:04d}'
                     recepcion.registrado_por = personal_registrador
+                    recepcion.registrado_por_usuario = (
+                        request.user if personal_registrador is None else None
+                    )
                     recepcion.save()
                 messages.success(request, f'Recepción registrada con folio {recepcion.folio}.')
                 return redirect('listar_urgencias')
@@ -610,7 +620,9 @@ def valorar_urgencias(request, recepcion_id):
     if medico is None:
         return render(request, '403.html', status=403)
     recepcion = get_object_or_404(
-        RecepcionUrgencias.objects.select_related('paciente', 'registrado_por'),
+        RecepcionUrgencias.objects.select_related(
+            'paciente', 'registrado_por', 'registrado_por_usuario'
+        ),
         id=recepcion_id,
     )
     form = UrgenciasValoracionForm(request.POST or None, instance=recepcion)
